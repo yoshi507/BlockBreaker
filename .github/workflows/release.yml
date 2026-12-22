@@ -1,0 +1,135 @@
+name: Release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version tag, e.g. v0.1.0"
+        required: true
+        default: "v0.1.0"
+permissions:
+  contents: write
+env:
+  VERSION: ${{ github.event.inputs.version || github.ref_name }}
+jobs:
+  linux:
+    # Pinned old runner: binary must run on glibc 2.39 (Mint noble) and older.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Linux deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config dpkg-dev libxkbcommon-dev libwayland-dev libgl1-mesa-dev libx11-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev
+      - run: cargo test --locked
+      - run: cargo build --release --locked
+      - name: glibc floor check (must be <= 2.39)
+        run: |
+          max=$(objdump -T target/release/blockbreaker | grep -o 'GLIBC_[0-9.]*' | sort -V | tail -1)
+          echo "Highest GLIBC symbol: $max"
+          [ "$(printf '%s\nGLIBC_2.39\n' "$max" | sort -V | tail -1)" = "GLIBC_2.39" ] || { echo "glibc floor too new: $max" >&2; exit 1; }
+          ldd target/release/blockbreaker
+      - name: Package .deb and .tar.gz
+        run: |
+          v="${VERSION#v}"
+          mkdir -p dist pkg/DEBIAN pkg/usr/bin pkg/usr/share/applications pkg/usr/share/icons/hicolor/256x256/apps
+          cp target/release/blockbreaker pkg/usr/bin/blockbreaker
+          cp packaging/blockbreaker.desktop pkg/usr/share/applications/
+          cp assets/icon.png pkg/usr/share/icons/hicolor/256x256/apps/blockbreaker.png
+          cat > pkg/DEBIAN/control <<EOF
+          Package: blockbreaker
+          Version: ${v}-1
+          Section: games
+          Priority: optional
+          Architecture: amd64
+          Maintainer: Oliver (yoshi507)
+          Depends: libc6, libgl1, libx11-6, libxcb1, libxkbcommon0, libwayland-client0
+          Description: BlockBreaker - Breakout blocks game
+           Smash every brick, catch power-ups, build combos. Rust + egui/glow,
+           runs on old hardware. Linux, macOS and Windows.
+          EOF
+          dpkg-deb --build --root-owner-group pkg "dist/blockbreaker_${v}-1_amd64.deb"
+          mkdir -p tarball/BlockBreaker
+          cp target/release/blockbreaker tarball/BlockBreaker/
+          cp README.md LICENSE CHANGELOG.md assets/icon.png tarball/BlockBreaker/
+          tar -czf "dist/BlockBreaker-${VERSION}-linux-x86_64.tar.gz" -C tarball BlockBreaker
+          cd dist && sha256sum * > SHA256SUMS-linux.txt && ls -lh
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view "$VERSION" >/dev/null 2>&1; then
+            gh release upload "$VERSION" dist/* --clobber
+          else
+            gh release create "$VERSION" dist/* --title "BlockBreaker $VERSION" --notes-file CHANGELOG.md
+          fi
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test --locked
+      - run: cargo build --release --locked
+      - name: Package .zip
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist, pkg/BlockBreaker | Out-Null
+          Copy-Item target/release/blockbreaker.exe pkg/BlockBreaker/
+          Copy-Item README.md, LICENSE, CHANGELOG.md pkg/BlockBreaker/
+          Compress-Archive -Path pkg/BlockBreaker -DestinationPath "dist/BlockBreaker-$env:VERSION-windows-x86_64.zip"
+          Get-ChildItem dist
+      - name: Publish
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release view $env:VERSION *> $null
+          if ($LASTEXITCODE -eq 0) { gh release upload $env:VERSION dist/* --clobber }
+          else { gh release create $env:VERSION dist/* --title "BlockBreaker $env:VERSION" --notes-file CHANGELOG.md }
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-apple-darwin,aarch64-apple-darwin
+      - run: cargo test --locked
+      - name: Build universal binary
+        run: |
+          cargo build --release --locked --target x86_64-apple-darwin
+          cargo build --release --locked --target aarch64-apple-darwin
+          mkdir -p dist "pkg/BlockBreaker.app/Contents/MacOS" "pkg/BlockBreaker.app/Contents/Resources"
+          lipo -create -output "pkg/BlockBreaker.app/Contents/MacOS/blockbreaker" \
+            target/x86_64-apple-darwin/release/blockbreaker \
+            target/aarch64-apple-darwin/release/blockbreaker
+          lipo -info "pkg/BlockBreaker.app/Contents/MacOS/blockbreaker"
+          cat > "pkg/BlockBreaker.app/Contents/Info.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+          <key>CFBundleName</key><string>BlockBreaker</string>
+          <key>CFBundleDisplayName</key><string>BlockBreaker</string>
+          <key>CFBundleIdentifier</key><string>io.github.yoshi507.blockbreaker</string>
+          <key>CFBundleVersion</key><string>${VERSION#v}</string>
+          <key>CFBundleShortVersionString</key><string>${VERSION#v}</string>
+          <key>CFBundleExecutable</key><string>blockbreaker</string>
+          <key>CFBundlePackageType</key><string>APPL</string>
+          <key>LSMinimumSystemVersion</key><string>10.13</string>
+          <key>NSHighResolutionCapable</key><true/>
+          </dict></plist>
+          EOF
+          cp README.md LICENSE CHANGELOG.md pkg/
+          ditto -c -k --sequesterRsrc --keepParent pkg "dist/BlockBreaker-${VERSION}-macos-universal.zip"
+          hdiutil create -volname BlockBreaker -srcfolder pkg -ov -format UDZO "dist/BlockBreaker-${VERSION}-macos-universal.dmg"
+          ls -lh dist
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view "$VERSION" >/dev/null 2>&1; then
+            gh release upload "$VERSION" dist/* --clobber
+          else
+            gh release create "$VERSION" dist/* --title "BlockBreaker $VERSION" --notes-file CHANGELOG.md
+          fi
