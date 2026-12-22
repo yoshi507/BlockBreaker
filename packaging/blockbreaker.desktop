@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=BlockBreaker
+Comment=Breakout blocks game — smash every brick, don't drop the ball
+Exec=blockbreaker
+Icon=blockbreaker
+Terminal=false
+Categories=Game;ArcadeGame;
