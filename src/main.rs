@@ -108,9 +108,9 @@ impl App {
             .map(|d| d.as_nanos() as u64)
             .unwrap_or(0x9e3779b97f4a7c15);
         let mut game = Game::new(saved.difficulty, saved.high_score, seed);
-        // Screenshot/CI hook: jump straight into gameplay. Not a demo mode —
-        // it is the real game, launched, with the paddle tracking the ball so
-        // a headless screenshot shows actual play.
+        // Screenshot/CI hook: jump straight into real gameplay, launched,
+        // with the paddle tracking the ball so a headless screenshot shows
+        // actual play.
         let autostart = std::env::var("BLOCKBREAKER_AUTOSTART").is_ok();
         if autostart {
             game.start();
