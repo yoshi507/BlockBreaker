@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.1.1 — 2026-12-25
+
+- Linux arm64 builds (Raspberry Pi 3/4/5 on 64-bit Raspberry Pi OS):
+  `blockbreaker_0.1.1-1_arm64.deb` and
+  `BlockBreaker-v0.1.1-linux-aarch64.tar.gz`, built natively on
+  `ubuntu-22.04-arm` with the same glibc ≤ 2.35 floor as x86_64.
+  CI now tests/builds on Linux arm64 too. No gameplay changes.
+
+## v0.1.1 — 2026-12-25
+
+- Linux arm64 builds (Raspberry Pi 3/4/5 on 64-bit Raspberry Pi OS):
+  `blockbreaker_0.1.1-1_arm64.deb` and
+  `BlockBreaker-v0.1.1-linux-aarch64.tar.gz`, built natively on
+  `ubuntu-22.04-arm` with the same glibc ≤ 2.35 floor as x86_64.
+  CI now tests/builds on Linux arm64 too. No gameplay changes.
+
 ## v0.1.0 — 2026-12-22
 
 First release.

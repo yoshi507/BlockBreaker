@@ -7,29 +7,37 @@ on:
       version:
         description: "Version tag, e.g. v0.1.0"
         required: true
-        default: "v0.1.0"
+        default: "v0.1.1"
 permissions:
   contents: write
 env:
   VERSION: ${{ github.event.inputs.version || github.ref_name }}
 jobs:
   linux:
-    # Pinned old runner: binary must run on glibc 2.39 (Mint noble) and older.
-    runs-on: ubuntu-22.04
+    # Pinned old runners: glibc 2.35 floor (Mint noble, Raspberry Pi OS bookworm/trixie).
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: ubuntu-22.04, deb_arch: amd64, tar_arch: x86_64, elf: "x86-64", sums: SHA256SUMS-linux.txt}
+          - {runner: ubuntu-22.04-arm, deb_arch: arm64, tar_arch: aarch64, elf: "ARM aarch64", sums: SHA256SUMS-linux-arm64.txt}
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - name: Linux deps
         run: |
           sudo apt-get update
-          sudo apt-get install -y pkg-config dpkg-dev libxkbcommon-dev libwayland-dev libgl1-mesa-dev libx11-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev
+          sudo apt-get install -y file pkg-config dpkg-dev libxkbcommon-dev libwayland-dev libgl1-mesa-dev libx11-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev
       - run: cargo test --locked
       - run: cargo build --release --locked
-      - name: glibc floor check (must be <= 2.39)
+      - name: ELF arch + glibc floor check (must be <= 2.35)
         run: |
+          file target/release/blockbreaker
+          file target/release/blockbreaker | grep -q '${{ matrix.elf }}' || { echo "wrong ELF arch" >&2; exit 1; }
           max=$(objdump -T target/release/blockbreaker | grep -o 'GLIBC_[0-9.]*' | sort -V | tail -1)
           echo "Highest GLIBC symbol: $max"
-          [ "$(printf '%s\nGLIBC_2.39\n' "$max" | sort -V | tail -1)" = "GLIBC_2.39" ] || { echo "glibc floor too new: $max" >&2; exit 1; }
+          [ "$(printf '%s\nGLIBC_2.35\n' "$max" | sort -V | tail -1)" = "GLIBC_2.35" ] || { echo "glibc floor too new: $max" >&2; exit 1; }
           ldd target/release/blockbreaker
       - name: Package .deb and .tar.gz
         run: |
@@ -43,19 +51,20 @@ jobs:
           Version: ${v}-1
           Section: games
           Priority: optional
-          Architecture: amd64
+          Architecture: ${{ matrix.deb_arch }}
           Maintainer: Oliver (yoshi507)
           Depends: libc6, libgl1, libx11-6, libxcb1, libxkbcommon0, libwayland-client0
           Description: BlockBreaker - Breakout blocks game
            Smash every brick, catch power-ups, build combos. Rust + egui/glow,
            runs on old hardware. Linux, macOS and Windows.
           EOF
-          dpkg-deb --build --root-owner-group pkg "dist/blockbreaker_${v}-1_amd64.deb"
+          dpkg-deb --build --root-owner-group pkg "dist/blockbreaker_${v}-1_${{ matrix.deb_arch }}.deb"
+          dpkg-deb -f "dist/blockbreaker_${v}-1_${{ matrix.deb_arch }}.deb" Package Version Architecture Depends
           mkdir -p tarball/BlockBreaker
           cp target/release/blockbreaker tarball/BlockBreaker/
           cp README.md LICENSE CHANGELOG.md assets/icon.png tarball/BlockBreaker/
-          tar -czf "dist/BlockBreaker-${VERSION}-linux-x86_64.tar.gz" -C tarball BlockBreaker
-          cd dist && sha256sum * > SHA256SUMS-linux.txt && ls -lh
+          tar -czf "dist/BlockBreaker-${VERSION}-linux-${{ matrix.tar_arch }}.tar.gz" -C tarball BlockBreaker
+          cd dist && sha256sum blockbreaker_*.deb BlockBreaker-*.tar.gz > ${{ matrix.sums }} && ls -lh
       - name: Publish
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

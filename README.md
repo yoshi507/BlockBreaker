@@ -35,7 +35,8 @@ works fully offline, and runs happily on old hardware (designed for a
 
 Grab the latest build from [Releases](https://github.com/yoshi507/BlockBreaker/releases):
 
-- **Linux**: `.deb` (Debian/Ubuntu/Mint) or `.tar.gz` portable binary
+- **Linux x86_64**: `.deb` (Debian/Ubuntu/Mint) or `.tar.gz` portable binary
+- **Linux arm64** (Raspberry Pi 3/4/5, 64-bit Raspberry Pi OS): `arm64` `.deb` or `aarch64` `.tar.gz`
 - **Windows**: `.zip` with `blockbreaker.exe` (unsigned — SmartScreen: *More info → Run anyway*)
 - **macOS**: universal `.dmg` / `.zip` for Intel + Apple Silicon (unsigned — right-click → *Open* first time)
 
@@ -43,8 +44,13 @@ Grab the latest build from [Releases](https://github.com/yoshi507/BlockBreaker/r
 
 ```bash
 cd ~/Downloads
-curl -LO https://github.com/yoshi507/BlockBreaker/releases/download/v0.1.0/blockbreaker_0.1.0-1_amd64.deb
-sudo apt install ./blockbreaker_0.1.0-1_amd64.deb
+curl -LO https://github.com/yoshi507/BlockBreaker/releases/download/v0.1.1/blockbreaker_0.1.1-1_amd64.deb
+sudo apt install ./blockbreaker_0.1.1-1_amd64.deb
+blockbreaker
+
+# Raspberry Pi / Linux arm64:
+curl -LO https://github.com/yoshi507/BlockBreaker/releases/download/v0.1.1/blockbreaker_0.1.1-1_arm64.deb
+sudo apt install ./blockbreaker_0.1.1-1_arm64.deb
 blockbreaker
 ```
 

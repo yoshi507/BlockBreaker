@@ -1,6 +1,6 @@
 [package]
 name = "blockbreaker"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 description = "BlockBreaker — a fast, lightweight Breakout game for Linux, macOS and Windows. Rust + egui/glow, runs on old hardware."
 license = "MIT"
